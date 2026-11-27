@@ -1,4 +1,5 @@
 from collections.abc import Sequence
+from functools import cache
 
 from .reviews import SENTIMENTS
 
@@ -7,8 +8,8 @@ MODEL = "Xenova/bert-base-multilingual-uncased-sentiment"
 REVISION = "fad9b372f770c208d2efaf00d02f2cb3b61ec450"
 
 
-def predict(reviews: Sequence[str]) -> list[tuple[str, float]]:
-    import numpy as np
+@cache
+def _load_model():
     import onnxruntime as ort
     from huggingface_hub import hf_hub_download
     from huggingface_hub.errors import LocalEntryNotFoundError
@@ -28,6 +29,13 @@ def predict(reviews: Sequence[str]) -> list[tuple[str, float]]:
     session = ort.InferenceSession(
         model_file("onnx/model_quantized.onnx"), providers=["CPUExecutionProvider"],
     )
+    return tokenizer, session
+
+
+def predict(reviews: Sequence[str]) -> list[tuple[str, float]]:
+    import numpy as np
+
+    tokenizer, session = _load_model()
     inputs = {
         "input_ids": "ids",
         "attention_mask": "attention_mask",

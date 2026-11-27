@@ -106,39 +106,59 @@ def assess(reviews: list[Review], predictions: list[tuple[str, float]]) -> list[
     return assessments
 
 
-def _read_rows(path: Path, required: tuple[str, ...]) -> list[tuple[int, dict[str, str]]]:
-    with path.open(encoding="utf-8-sig", newline="") as stream:
-        header = stream.readline()
-        options = []
-        for delimiter in (",", ";"):
-            columns = next(csv.reader([header], delimiter=delimiter), [])
-            options.append((delimiter, [_fold_accents(column.strip()) for column in columns]))
+def _csv_columns(stream, source: str, required: tuple[str, ...] = ()):
+    options = []
+    for delimiter in (",", ";"):
+        stream.seek(0)
+        try:
+            header = next(csv.reader(stream, delimiter=delimiter, strict=True), [])
+        except csv.Error:
+            continue
+        labels = [value.strip() for value in header]
+        columns = [_fold_accents(label) for label in labels]
+        if columns and set(required).issubset(columns):
+            options.append((delimiter, columns, labels))
+    if not options:
+        if required:
+            raise ValueError(f"{source} debe incluir estas columnas: {', '.join(required)}.")
+        raise ValueError("El CSV debe empezar con una fila de encabezados.")
+    delimiter, columns, labels = max(options, key=lambda option: len(option[1]))
+    if len(set(columns)) != len(columns):
+        raise ValueError(f"{source} tiene columnas duplicadas.")
+    return delimiter, columns, labels
 
-        matches = [option for option in options if set(required).issubset(option[1])]
-        if not matches:
-            raise ValueError(f"{path.name} debe incluir estas columnas: {', '.join(required)}.")
-        delimiter, columns = max(matches, key=lambda option: len(option[1]))
-        if len(set(columns)) != len(columns):
-            raise ValueError(f"{path.name} tiene columnas duplicadas.")
 
-        rows = []
-        reader = csv.reader(stream, delimiter=delimiter, strict=True)
-        for values in reader:
-            line = reader.line_num + 1
-            if not values:
-                continue
-            if len(values) != len(columns):
-                raise ValueError(f"Fila terminada en la línea {line}: cantidad de columnas inesperada.")
-            rows.append((line, dict(zip(columns, values, strict=True))))
-        return rows
+def inspect_csv(stream) -> tuple[list[str], bool, str | None]:
+    _, columns, labels = _csv_columns(stream, "El CSV")
+    default = labels[columns.index("resena")] if "resena" in columns else None
+    return labels, set(FIELDS).issubset(columns), default
+
+
+def _read_rows(stream, source: str, required: tuple[str, ...]):
+    delimiter, columns, _ = _csv_columns(stream, source, required)
+    stream.seek(0)
+    reader = csv.reader(stream, delimiter=delimiter, strict=True)
+    next(reader)
+    for values in reader:
+        line = reader.line_num
+        if not values:
+            continue
+        if len(values) != len(columns):
+            raise ValueError(f"Fila terminada en la línea {line}: cantidad de columnas inesperada.")
+        yield line, dict(zip(columns, values, strict=True))
 
 
 def load_reviews(path: Path, column: str = "resena") -> ReviewBatch:
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        return read_reviews(stream, column, path.name)
+
+
+def read_reviews(stream, column: str = "resena", source: str = "El CSV") -> ReviewBatch:
     column = _fold_accents(column.strip())
     reviews = []
     seen = set()
     blanks = duplicates = 0
-    for index, (_, row) in enumerate(_read_rows(path, (column,)), start=1):
+    for index, (_, row) in enumerate(_read_rows(stream, source, (column,)), start=1):
         text = row[column].strip()
         key = " ".join(unicodedata.normalize("NFKC", text).casefold().split())
         if not key:
@@ -182,45 +202,53 @@ def output_file(path: Path, encoding: str):
 
 def save_assessments(path: Path, assessments: list[Assessment]) -> None:
     with output_file(path, "utf-8-sig") as stream:
-        writer = csv.writer(stream, delimiter=";")
-        writer.writerow(FIELDS)
-        for item in assessments:
-            writer.writerow((
-                item.review.id, _protect_cell(item.review.text), " | ".join(item.topics),
-                item.sentiment, item.model_sentiment, item.score, item.reason, item.state,
-            ))
+        write_assessments(stream, assessments)
+
+
+def write_assessments(stream, assessments: list[Assessment]) -> None:
+    writer = csv.writer(stream, delimiter=";")
+    writer.writerow(FIELDS)
+    for item in assessments:
+        writer.writerow((
+            item.review.id, _protect_cell(item.review.text), " | ".join(item.topics),
+            _protect_cell(item.sentiment), _protect_cell(item.model_sentiment), _protect_cell(item.score),
+            _protect_cell(item.reason), item.state,
+        ))
 
 
 def load_assessments(path: Path) -> list[Assessment]:
+    with path.open(encoding="utf-8-sig", newline="") as stream:
+        return read_assessments(stream, path.name)
+
+
+def read_assessments(stream, source: str = "El CSV") -> list[Assessment]:
     assessments = []
     ids = set()
     topic_names = {_fold_accents(name): name for name in TOPICS}
-    for line, row in _read_rows(path, FIELDS):
+    for line, row in _read_rows(stream, source, FIELDS):
         identity = row["id"].strip()
         text = _restore_cell(row["resena"]).strip()
         state = _fold_accents(row["estado"].strip())
-        sentiment = _fold_accents(row["sentimiento"].strip())
+        sentiment = _fold_accents(_restore_cell(row["sentimiento"]).strip())
         if not re.fullmatch(r"R[0-9]+", identity) or identity in ids:
             raise ValueError(f"Línea {line}: el id debe ser único y mantener el formato R001.")
         ids.add(identity)
         if state not in STATES:
             raise ValueError(f"{identity}: estado inválido. Usa {', '.join(STATES)}.")
-        if state == "excluir":
-            assessments.append(Assessment(Review(identity, text), (), "", state=state))
-            continue
         raw_topics = tuple(dict.fromkeys(
             _fold_accents(topic.strip()) for topic in row["temas"].split("|")
         ))
-        if not all(topic in topic_names for topic in raw_topics):
-            raise ValueError(f"{identity}: usa temas del README y sepáralos con |.")
-        topics = tuple(topic_names[topic] for topic in raw_topics)
-        if len(topics) > 1 and "Sin tema" in topics:
-            raise ValueError(f"{identity}: el tema Sin tema debe aparecer solo.")
-        if sentiment not in SENTIMENTS or not text:
-            raise ValueError(f"{identity}: se requiere texto y sentimiento válido.")
+        if state != "excluir":
+            if not all(topic in topic_names for topic in raw_topics):
+                raise ValueError(f"{identity}: usa temas del README y sepáralos con |.")
+            if len(raw_topics) > 1 and "sin tema" in raw_topics:
+                raise ValueError(f"{identity}: el tema Sin tema debe aparecer solo.")
+            if sentiment not in SENTIMENTS or not text:
+                raise ValueError(f"{identity}: se requiere texto y sentimiento válido.")
+        topics = tuple(topic_names[topic] for topic in raw_topics if topic in topic_names)
         assessments.append(Assessment(
-            Review(identity, text), topics, sentiment, row["puntuacion_modelo"],
-            row["motivo_revision"], state, row["sentimiento_modelo"],
+            Review(identity, text), topics, sentiment, _restore_cell(row["puntuacion_modelo"]),
+            _restore_cell(row["motivo_revision"]), state, _restore_cell(row["sentimiento_modelo"]),
         ))
     if not assessments:
         raise ValueError("El CSV no contiene clasificaciones.")

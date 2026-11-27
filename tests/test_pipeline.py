@@ -1,10 +1,14 @@
 import csv
 import tempfile
 import unittest
+from io import StringIO
 from pathlib import Path
 
 from apply_ia.report import build_report
-from apply_ia.reviews import Assessment, Review, assess, load_assessments, load_reviews, save_assessments
+from apply_ia.reviews import (
+    Assessment, Review, assess, inspect_csv, load_assessments, load_reviews, read_reviews,
+    save_assessments,
+)
 
 
 class ReviewPipelineTests(unittest.TestCase):
@@ -76,3 +80,21 @@ class ReviewPipelineTests(unittest.TestCase):
         source.write_text("resena,canal\ntexto,web,sobra\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "cantidad de columnas"):
             load_reviews(source)
+
+    def test_form_question_can_be_selected_as_the_review_column(self):
+        data = 'Marca temporal,"¿Qué opinas,\nen general?"\n2026-11-27,"Buen precio"\n'
+        columns, reviewed, default = inspect_csv(StringIO(data))
+        self.assertEqual(columns, ["Marca temporal", "¿Qué opinas,\nen general?"])
+        self.assertFalse(reviewed)
+        self.assertIsNone(default)
+        batch = read_reviews(StringIO(data), columns[1])
+        self.assertEqual(batch.reviews, [Review("R001", "Buen precio")])
+
+    def test_excluded_reviews_keep_original_labels_when_reopened(self):
+        destination = self.directory / "revision.csv"
+        item = Assessment(
+            Review("R001", "Buena calidad"), ("Calidad",), "intermedio", "94%",
+            state="excluir", model_sentiment="positivo",
+        )
+        save_assessments(destination, [item])
+        self.assertEqual(load_assessments(destination), [item])

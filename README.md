@@ -6,18 +6,30 @@ El flujo limpia el CSV, asigna temas y estima el sentimiento con un modelo BERT 
 
 **[Ver el informe de ejemplo](ejemplos/informe.md)** · [Descargar el CSV de reseñas ficticias](ejemplos/resenas.csv)
 
-## Probar con las reseñas de ejemplo
+## Abrir la interfaz
 
 Usa Python 3.11 a 3.13 de 64 bits. En PowerShell, abre la carpeta del repositorio y ejecuta:
 
 ```powershell
 python -m venv .venv
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m apply_ia interfaz
+```
+
+En macOS o Linux, sustituye `.\.venv\Scripts\python.exe` por `.venv/bin/python`. El panel se abre en el navegador y funciona en tu equipo. La primera clasificación descarga unos 170 MB de Hugging Face. Las siguientes usan la copia local.
+
+1. Arrastra un CSV UTF-8 de hasta 5 MB o pulsa **Analizar archivo de ejemplo**. Si vienes de Google Forms, elige la columna con la pregunta abierta.
+2. Explora los gráficos y filtra las reseñas por tema, sentimiento o estado. Usa **Revisar** para corregir etiquetas o excluir un comentario.
+3. Descarga el informe en Markdown o el CSV con tus correcciones. Puedes volver a cargar ese CSV para continuar donde quedaste, con la predicción original y las correcciones visibles.
+
+## Ejecutar desde la terminal
+
+Con el entorno y las dependencias instalados, prueba las reseñas de ejemplo:
+
+```powershell
 .\.venv\Scripts\python.exe -m apply_ia analizar ejemplos/resenas.csv
 .\.venv\Scripts\python.exe -m apply_ia resumir salidas/resenas_revisables.csv
 ```
-
-En macOS o Linux, sustituye `.\.venv\Scripts\python.exe` por `.venv/bin/python`. La primera clasificación descarga unos 170 MB de Hugging Face. Las siguientes usan la copia local del modelo. El texto de las reseñas se procesa en el equipo.
 
 El comando `analizar` crea `salidas/resenas_revisables.csv`. El comando `resumir` crea `salidas/informe.md`.
 

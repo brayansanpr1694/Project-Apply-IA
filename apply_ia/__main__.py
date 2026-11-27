@@ -20,8 +20,17 @@ def main() -> int:
     summarize.add_argument("csv", type=Path, help="CSV producido por el comando analizar.")
     summarize.add_argument("-o", "--salida", type=Path, default=Path("salidas/informe.md"))
 
+    interface = commands.add_parser("interfaz", help="Abre el panel local en el navegador.")
+    interface.add_argument("--puerto", type=int, default=8765, help="Puerto HTTP local.")
+    interface.add_argument("--sin-abrir", action="store_true", help="Muestra la URL sin abrir el navegador.")
+
     args = parser.parse_args()
     try:
+        if args.command == "interfaz":
+            from .web import serve
+
+            serve(args.puerto, open_browser=not args.sin_abrir)
+            return 0
         if args.csv.resolve() == args.salida.resolve():
             raise ValueError("Elige una ruta de salida distinta del CSV de entrada.")
         if args.command == "analizar":

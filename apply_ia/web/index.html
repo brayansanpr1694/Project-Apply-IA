@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="Analiza y revisa reseñas de clientes desde un CSV.">
+  <title>Project Apply IA · Análisis de reseñas</title>
+  <link rel="stylesheet" href="/app.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Ir al contenido</a>
+  <header class="topbar">
+    <div class="shell topbar-inner">
+      <a class="brand" href="/" aria-label="Project Apply IA, inicio">
+        <span class="brand-symbol" aria-hidden="true"><i></i><i></i><i></i></span>
+        <span>Project Apply <strong>IA</strong></span>
+      </a>
+      <span class="local"><span aria-hidden="true"></span> Procesamiento local</span>
+    </div>
+  </header>
+
+  <main class="shell" id="main">
+    <section class="intro" aria-labelledby="heading">
+      <h1 id="heading">Análisis de reseñas</h1>
+      <p>Explora qué dicen tus clientes y revisa las predicciones antes de preparar el informe.</p>
+    </section>
+
+    <section class="inputs" aria-label="Origen de las reseñas">
+      <div class="panel upload-panel">
+        <h2>Archivo de reseñas</h2>
+        <p>Usa un CSV de Google Forms o de cualquier otra fuente.</p>
+        <input id="archivo" type="file" accept=".csv,text/csv" hidden>
+        <button class="dropzone" id="elegir-archivo" type="button" aria-describedby="formatos">
+          <span class="file-icon" aria-hidden="true"></span>
+          <span class="drop-copy">
+            <strong id="nombre-archivo">Selecciona o arrastra un CSV</strong>
+            <small id="formatos">UTF-8 · Máximo 5 MB</small>
+          </span>
+        </button>
+        <div class="upload-actions">
+          <label id="campo-columna" for="columna" hidden>
+            Columna con el comentario
+            <select id="columna"></select>
+          </label>
+          <button class="button primary" id="analizar" type="button" disabled>Analizar reseñas</button>
+        </div>
+        <p id="estado-archivo" class="status" role="status"></p>
+        <p id="error-archivo" class="error" role="alert" hidden></p>
+      </div>
+      <aside class="panel example-panel">
+        <div class="example-graphic" aria-hidden="true">
+          <span></span><span></span><span></span><span></span><span></span><span></span>
+        </div>
+        <h2>Prueba con un ejemplo</h2>
+        <p>Usa reseñas ficticias de una tienda en línea para explorar el análisis y corregir una predicción.</p>
+        <button class="button secondary" id="ejemplo" type="button">Analizar archivo de ejemplo</button>
+      </aside>
+    </section>
+
+    <section id="resultados" class="results" aria-labelledby="titulo-resultados" hidden>
+      <header class="results-header">
+        <div>
+          <h2 id="titulo-resultados" tabindex="-1">Resultados</h2>
+          <p id="origen-resultados"></p>
+        </div>
+        <div class="export-actions">
+          <button class="button secondary" id="exportar-csv" type="button">Descargar CSV</button>
+          <button class="button primary" id="exportar-informe" type="button">Descargar informe</button>
+        </div>
+      </header>
+      <p id="estado-resultados" class="status" role="status"></p>
+      <p id="error-resultados" class="error" role="alert" hidden></p>
+      <div class="metrics" id="metricas"></div>
+      <div class="charts">
+        <section class="panel chart-panel" aria-labelledby="titulo-sentimientos">
+          <h3 id="titulo-sentimientos">Distribución de sentimiento</h3>
+          <div id="grafico-sentimientos"></div>
+        </section>
+        <section class="panel chart-panel" aria-labelledby="titulo-temas">
+          <h3 id="titulo-temas">Temas más mencionados</h3>
+          <div id="grafico-temas"></div>
+        </section>
+      </div>
+
+      <section class="panel review-panel" aria-labelledby="titulo-revision">
+        <header>
+          <h3 id="titulo-revision">Revisar reseñas</h3>
+          <p>Corrige las etiquetas o excluye reseñas antes de exportar.</p>
+        </header>
+        <div class="filters">
+          <label>Buscar reseñas<input type="search" id="buscar" placeholder="Texto o ID"></label>
+          <label>Tema<select id="filtro-tema"><option value="">Todos los temas</option></select></label>
+          <label>Sentimiento<select id="filtro-sentimiento">
+            <option value="">Todos</option>
+            <option value="negativo">Negativo</option>
+            <option value="intermedio">Intermedio</option>
+            <option value="positivo">Positivo</option>
+          </select></label>
+          <label>Estado<select id="filtro-estado">
+            <option value="">Todos</option>
+            <option value="prioridad">Por verificar</option>
+            <option value="pendiente">Pendiente</option>
+            <option value="validada">Validada</option>
+            <option value="excluir">Excluida</option>
+          </select></label>
+        </div>
+        <table class="review-table" id="tabla">
+          <thead><tr><th scope="col">Reseña</th><th scope="col">Temas</th>
+            <th scope="col">Sentimiento</th><th scope="col">Estado</th><th scope="col">Acción</th></tr></thead>
+          <tbody id="filas"></tbody>
+        </table>
+        <p id="sin-resultados" hidden>Ninguna reseña coincide con los filtros.</p>
+        <footer class="pagination">
+          <p id="conteo-tabla" role="status"></p>
+          <div>
+            <button class="button secondary" id="anterior" type="button">Anterior</button>
+            <button class="button secondary" id="siguiente" type="button">Siguiente</button>
+          </div>
+        </footer>
+      </section>
+    </section>
+  </main>
+
+  <dialog id="editor" aria-labelledby="titulo-editor">
+    <form id="form-revision">
+      <header class="dialog-header">
+        <h2 id="titulo-editor">Revisar reseña</h2>
+        <button class="button secondary" id="cerrar-editor" type="button">Cerrar</button>
+      </header>
+      <blockquote id="texto-editor"></blockquote>
+      <p id="prediccion-editor" class="model-note"></p>
+      <p id="motivo-editor" class="model-note" hidden></p>
+      <fieldset>
+        <legend>Temas</legend>
+        <div class="topic-options" id="opciones-tema"></div>
+      </fieldset>
+      <div class="editor-fields">
+        <label>Sentimiento<select id="sentimiento-editor">
+          <option value="negativo">Negativo</option>
+          <option value="intermedio">Intermedio</option>
+          <option value="positivo">Positivo</option>
+        </select></label>
+        <label>Estado<select id="estado-editor">
+          <option value="validada">Validada</option>
+          <option value="pendiente">Pendiente</option>
+          <option value="excluir">Excluida</option>
+        </select></label>
+      </div>
+      <div class="dialog-actions">
+        <button class="button primary" type="submit">Guardar revisión</button>
+      </div>
+    </form>
+  </dialog>
+</body>
+</html>
